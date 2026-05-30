@@ -19,13 +19,9 @@
 
 namespace FileMonitor
 {
-// Filtered files
-static bool IsSoundFile(const std::string& filename)
+  // Filtered files
+static bool IsSoundFile(const std::string& extension)
 {
-  std::string extension;
-  SplitPath(filename, nullptr, nullptr, &extension);
-  Common::ToLower(&extension);
-
   static const std::unordered_set<std::string> extensions = {
       ".adp",    // 1080 Avalanche, Crash Bandicoot, etc.
       ".adx",    // Sonic Adventure 2 Battle, etc.
@@ -44,6 +40,14 @@ static bool IsSoundFile(const std::string& filename)
 
   return extensions.contains(extension);
 }
+static bool IsVideoFile(const std::string& extension)
+{
+  static const std::unordered_set<std::string> extensions = {
+      ".thp",  // Wii/Game Cube Video File
+  };
+
+  return extensions.contains(extension);
+}
 
 FileLogger::FileLogger() = default;
 
@@ -51,8 +55,12 @@ FileLogger::~FileLogger() = default;
 
 void FileLogger::Log(const DiscIO::Volume& volume, const DiscIO::Partition& partition, u64 offset)
 {
+  bool offsetLogEnabled = Common::Log::LogManager::GetInstance()->IsEnabled(
+      Common::Log::LogType::FILEMON_OFFSETS, Common::Log::LogLevel::LWARNING);
+
   // Do nothing if the log isn't selected
-  if (!Common::Log::LogManager::GetInstance()->IsEnabled(Common::Log::LogType::FILEMON,
+  if (!offsetLogEnabled &&
+      !Common::Log::LogManager::GetInstance()->IsEnabled(Common::Log::LogType::FILEMON,
                                                          Common::Log::LogLevel::LWARNING))
   {
     return;
@@ -72,21 +80,39 @@ void FileLogger::Log(const DiscIO::Volume& volume, const DiscIO::Partition& part
 
   const u64 file_offset = file_info->GetOffset();
 
+  bool sameRead =
+      offsetLogEnabled ? offset == m_previous_offset : file_offset == m_previous_file_offset;
+
   // Do nothing if we found the same file again
-  if (m_previous_partition == partition && m_previous_file_offset == file_offset)
+  if (m_previous_partition == partition && sameRead)
     return;
 
   const std::string size_string = Common::ThousandSeparate(file_info->GetSize() / 1000, 7);
+  const std::string extension = file_info->GetFileExtension();
   const std::string path = file_info->GetPath();
-  const std::string log_string = fmt::format("{} kB {}", size_string, path);
-  if (IsSoundFile(path))
-    INFO_LOG_FMT(FILEMON, "{}", log_string);
+
+  // TODO how the hell do you format this code ?!
+  const std::string log_string = offsetLogEnabled
+    ? fmt::format("{} kB {} file offset {} read offset {} relative offset {}"
+      , size_string, path, file_offset, offset, offset - file_offset)
+    : fmt::format("{} kB {}", size_string, path);
+
+  // TODO make this less disgusting :(
+  if (IsSoundFile(extension) || IsVideoFile(extension))
+    if (offsetLogEnabled)
+      INFO_LOG_FMT(FILEMON_OFFSETS, "{}", log_string);
+    else
+      INFO_LOG_FMT(FILEMON, "{}", log_string);
   else
-    WARN_LOG_FMT(FILEMON, "{}", log_string);
+    if (offsetLogEnabled)
+      WARN_LOG_FMT(FILEMON_OFFSETS, "{}", log_string);
+    else
+      WARN_LOG_FMT(FILEMON, "{}", log_string);
 
   // Update the last accessed file
   m_previous_partition = partition;
   m_previous_file_offset = file_offset;
+  m_previous_offset = offset;
 }
 
 }  // namespace FileMonitor

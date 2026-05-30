@@ -19,5 +19,6 @@ public:
 private:
   DiscIO::Partition m_previous_partition;
   u64 m_previous_file_offset = 0;
+  u64 m_previous_offset = 0;
 };
 }  // namespace FileMonitor

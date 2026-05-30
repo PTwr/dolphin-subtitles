@@ -20,6 +20,15 @@ u64 FileInfo::GetTotalSize() const
   return size;
 }
 
+std::string FileInfo::GetFileExtension() const
+{
+  std::string extension;
+  SplitPath(this->GetName(), nullptr, nullptr, &extension);
+  Common::ToLower(&extension);
+
+  return extension;
+}
+
 FileSystem::~FileSystem() = default;
 
 }  // namespace DiscIO
